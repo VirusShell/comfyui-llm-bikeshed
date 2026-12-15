@@ -6,3 +6,4 @@ tests/
 specs/
 CONTRIBUTING.md
 AGENTS.md
+.cursor/

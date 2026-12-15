@@ -1,8 +1,10 @@
 # ComfyUI Platform Findings
 
-> **Last updated:** 2026-06-08
+> **Last updated:** 2026-12-14
 > **Applies to:** ComfyUI V1 node spec
 > **Resolution tracker items:** P-2, P-3, P-4, P-5, P-9, P-10
+
+Pack findings for behavior this repo has checked. The live custom-node and extension API is the [ComfyUI frontend extensions docs](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions). Read that tree before changing `nodes/` or `js/`.
 
 ---
 

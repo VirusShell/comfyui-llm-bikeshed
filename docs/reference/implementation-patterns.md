@@ -1,7 +1,9 @@
 # Implementation Patterns & Code Examples
 
-> **Last updated:** 2026-06-08  
+> **Last updated:** 2026-12-14  
 > **Purpose:** Ready-to-use code patterns for implementing the node pack
+
+Pack-specific snippets. Before copying them into `nodes/` or `js/`, read the [ComfyUI frontend extensions docs](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions) for how extensions load, and for hooks, widgets, and the node menu.
 
 ---
 
