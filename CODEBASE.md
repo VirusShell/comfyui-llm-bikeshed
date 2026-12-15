@@ -410,7 +410,7 @@ These paths are excluded from normal git workflow or never committed:
 
 **Note:** Root `CLAUDE.md` was removed in favor of `AGENTS.md`. `CLAUDE.md` remains in `.gitignore` so it is not re-added. `docs/old/` stays in `.gitignore`; its tracked files were removed in the honesty cleanup and are not in the tree. This branch drops tracked `specs/` and `.claude/` from the index; ignore rules keep them local-only going forward.
 
-**Not gitignored but excluded from Comfy Registry archive:** see [`.comfyignore`](.comfyignore) (`docs/`, `tests/`, `.github/`, `specs/`, `CONTRIBUTING.md`, `AGENTS.md`, `.claude/`).
+**Not gitignored but excluded from Comfy Registry archive:** see [`.comfyignore`](.comfyignore) (`docs/`, `tests/`, `.github/`, `specs/`, `CONTRIBUTING.md`, `AGENTS.md`, `.claude/`, `.cursor/`).
 
 ---
 
@@ -427,6 +427,7 @@ These paths are excluded from normal git workflow or never committed:
 9. **Lessons learned:** Non-obvious ComfyUI/backend quirks → [`docs/lessons-learned.md`](docs/lessons-learned.md).
 10. **External claims:** Follow provenance gates in [`docs/research/provenance-and-reverification.md`](docs/research/provenance-and-reverification.md); use [`docs/research/research-note-template.md`](docs/research/research-note-template.md) for new verified notes.
 11. **Branching:** PRs from branches off `master` (default branch per CHANGELOG 1.0.0).
+12. **Extensions:** Before changing `nodes/`, `js/`, pack entry, or client routes, read the [ComfyUI frontend extensions docs](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions).
 
 ---
 
@@ -439,4 +440,4 @@ These paths are excluded from normal git workflow or never committed:
 | `model_list.py` | Fetch model IDs and Textgen loaded model |
 | `version.py` | Package version string |
 
-[`AGENTS.md`](AGENTS.md) is only a short tool-neutral pointer to README / this file / `docs/`. It is not an agent control plane.
+[`AGENTS.md`](AGENTS.md) is only a short tool-neutral pointer to README / this file / `docs/`, plus the ComfyUI frontend extensions docs for custom-node work. It is not an agent control plane.

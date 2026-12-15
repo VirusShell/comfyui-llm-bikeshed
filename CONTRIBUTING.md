@@ -20,6 +20,7 @@ This pack covers **LLM text generation** for ComfyUI (LM Studio, Textgen, OpenAI
 - Run lint: `ruff check .`
 - Do not commit API keys, `config.yaml`, or private host URLs.
 - For behavior backed by external docs or issues, follow the provenance rules in [`docs/research/provenance-and-reverification.md`](docs/research/provenance-and-reverification.md).
+- When changing Python nodes, `js/`, pack entry, or client routes, read the ComfyUI frontend extensions docs first: <https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions>.
 
 ## Pull requests
 
