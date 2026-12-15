@@ -1,0 +1,22 @@
+---
+description: Consult ComfyUI frontend extension docs when changing custom nodes or JS extensions
+globs: nodes/**/*.py,js/**/*.js,__init__.py,server/**/*.py
+alwaysApply: false
+---
+
+# ComfyUI custom nodes and extensions
+
+Before changing Python nodes, `WEB_DIRECTORY` JavaScript, pack registration, or client routes, read:
+
+https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions
+
+Start at `docs/extensions/README.md`, then the page that matches the change:
+
+- `development.md` — how extensions load (backend vs frontend) and dev-server limits
+- `core.md` — extension hooks and lifecycle
+- `node-menu-compatibility.md` — Vue node menu vs legacy callbacks
+- `widget-value-recipe-book.md` — widget-driven reactive UI
+
+Follow links from that README to https://docs.comfy.org/custom-nodes/js/javascript_overview when the change is frontend JS.
+
+Pack behavior still comes from README, CODEBASE, and WORKLIST. Do not rename `LLM*` node class IDs.

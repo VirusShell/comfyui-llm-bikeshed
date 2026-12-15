@@ -26,6 +26,8 @@ ComfyUI discovers custom nodes by scanning `custom_nodes/` subdirectories. Each 
 | `NODE_DISPLAY_NAME_MAPPINGS` | Maps internal names → UI display labels |
 | `WEB_DIRECTORY` | Relative path to frontend JS (here: `"./js"`) |
 
+**Upstream reference:** [ComfyUI frontend extensions docs](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions). Read that tree before changing node registration, `WEB_DIRECTORY` JavaScript, widgets, menus, or extension hooks. Start at `README.md`, then `development.md` (how extensions load), `core.md` (hooks and lifecycle), `node-menu-compatibility.md`, and `widget-value-recipe-book.md`. That README also links the official JS extension docs on docs.comfy.org.
+
 **Entry point:** [`__init__.py`](__init__.py)
 
 1. Imports all node classes from `nodes/`.
@@ -297,6 +299,7 @@ Tests import pack modules directly (not through ComfyUI's loader). `__init__.py`
 | [`docs/research/lm-studio-lifecycle-verified.md`](docs/research/lm-studio-lifecycle-verified.md) | Verified LM Studio lifecycle behavior |
 | [`docs/research/provenance-and-reverification.md`](docs/research/provenance-and-reverification.md) | Rules for citing external facts |
 | [`docs/reference/comfyui-platform-findings.md`](docs/reference/comfyui-platform-findings.md) | ComfyUI platform behavior (P-9, P-10, COMBO). P-3 and P-5 carry shipped stamps. |
+| [ComfyUI frontend `docs/extensions`](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions) | Upstream custom-node and extension reference (load model, hooks, widgets, node menu). Consult before changing nodes or `js/`. |
 | [`docs/reference/implementation-patterns.md`](docs/reference/implementation-patterns.md) | Copy-paste node patterns |
 | [`docs/reference/backend-api-parameters.md`](docs/reference/backend-api-parameters.md) | Per-backend parameter mapping |
 | [`docs/lessons-learned.md`](docs/lessons-learned.md) | Post-incident notes (required after non-obvious fixes) |

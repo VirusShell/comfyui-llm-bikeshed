@@ -17,3 +17,5 @@ Project truth lives in:
 The QoL backlog, Textgen rehaul notes, Ollama removal plan, `docs/old/`, and the dated audit and design-review snapshots were removed in the honesty cleanup. See [`CHANGELOG.md`](CHANGELOG.md) [Unreleased].
 
 Prefer README, CODEBASE, and WORKLIST over this stub. Naming in artifacts: **am_Vir** / **user** only. Do not rename `LLM*` node class IDs.
+
+When working on custom nodes or frontend extensions (`nodes/`, `js/`, pack entry, client routes), read the ComfyUI frontend extensions docs first: <https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions>.
