@@ -10,8 +10,10 @@ from .base import _is_json_safe, _raise_on_error, _safe_get, _safe_post
 
 try:
     from ..config.auth import resolve_provider_auth
+    from ..model_list import USE_LOADED_MODEL, sync_resolve_loaded_model
 except ImportError:
     from config.auth import resolve_provider_auth
+    from model_list import USE_LOADED_MODEL, sync_resolve_loaded_model
 
 logger = logging.getLogger("llm-bikeshed")
 
@@ -170,6 +172,8 @@ class OAICompatAdapter:
         url: str = provider["url"]
         model: str = provider["model"]
         backend: str = provider["backend"]
+        if model == USE_LOADED_MODEL:
+            model = self._resolve_loaded_model(url, backend)
 
         # Build messages array from prompt + optional system_prompt.
         # Messages are passed in ready-to-use format by the generation node.
@@ -237,6 +241,26 @@ class OAICompatAdapter:
             self._unload_managed_model(provider, model, backend)
 
         return text
+
+    def _resolve_loaded_model(self, url: str, backend: str) -> str:
+        """Turn ``USE_LOADED_MODEL`` into the id the host is serving."""
+        loaded = sync_resolve_loaded_model(url, backend)
+        if loaded:
+            logger.info("Using loaded model '%s' on %s", loaded, backend)
+            return loaded
+        if backend == "text_gen_webui":
+            # Textgen chat ignores ``model`` and answers with the resident
+            # checkpoint; ``model/info`` needs an API key to name it.
+            return ""
+        if backend == "openai":
+            raise RuntimeError(
+                f"[llm-bikeshed] {backend} at {url} has no loaded model. "
+                "Pick a model from the dropdown."
+            )
+        raise RuntimeError(
+            f"[llm-bikeshed] {backend} at {url} reports no loaded model. "
+            "Load one on the host, or pick a model from the dropdown."
+        )
 
     def _chat_completion(
         self,

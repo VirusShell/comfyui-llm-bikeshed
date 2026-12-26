@@ -9,6 +9,7 @@ import requests
 
 from adapters.base import _raise_on_error
 from adapters.oai_compat import OAICompatAdapter
+from model_list import USE_LOADED_MODEL
 
 # ---------------------------------------------------------------------------
 # _raise_on_error helper
@@ -1211,3 +1212,81 @@ class TestTextGenWebuiUnloadFailure:
             {},
         )
         assert result == "Hello from the model!"
+
+
+# ---------------------------------------------------------------------------
+# OAI-compat adapter — USE_LOADED_MODEL resolves at generate time
+# ---------------------------------------------------------------------------
+
+
+class TestUseLoadedModel:
+    def _provider(self, backend: str) -> dict:
+        return {
+            "backend": backend,
+            "adapter": "oai_compat",
+            "url": "http://localhost:1234",
+            "model": USE_LOADED_MODEL,
+            "timeout": 120,
+            "lifecycle": None,
+            "load_before_generate": False,
+        }
+
+    def _capture_chat(self, monkeypatch, mock_oai_response) -> list[dict]:
+        posts: list[dict] = []
+
+        def fake_post(url, **kwargs):
+            posts.append({"url": url, **kwargs})
+            return mock_oai_response
+
+        monkeypatch.setattr("adapters.base.requests.post", fake_post)
+        return posts
+
+    @pytest.mark.parametrize("backend", ["lm_studio", "llamacpp", "generic"])
+    def test_sends_loaded_id(self, backend, monkeypatch, mock_oai_response):
+        posts = self._capture_chat(monkeypatch, mock_oai_response)
+        monkeypatch.setattr(
+            "adapters.oai_compat.sync_resolve_loaded_model",
+            lambda url, b: "resident-model",
+        )
+
+        OAICompatAdapter().generate(
+            self._provider(backend), [{"role": "user", "content": "hi"}], {},
+        )
+
+        assert len(posts) == 1
+        assert posts[0]["url"].endswith("/v1/chat/completions")
+        assert posts[0]["json"]["model"] == "resident-model"
+
+    def test_textgen_unknown_loaded_sends_empty_and_no_load(
+        self, monkeypatch, mock_oai_response
+    ):
+        posts = self._capture_chat(monkeypatch, mock_oai_response)
+        monkeypatch.setattr(
+            "adapters.oai_compat.sync_resolve_loaded_model",
+            lambda url, b: None,
+        )
+
+        OAICompatAdapter().generate(
+            self._provider("text_gen_webui"),
+            [{"role": "user", "content": "hi"}],
+            {},
+        )
+
+        assert [p["url"] for p in posts] == [
+            "http://localhost:1234/v1/chat/completions",
+        ]
+        assert posts[0]["json"]["model"] == ""
+
+    @pytest.mark.parametrize("backend", ["lm_studio", "llamacpp", "openai"])
+    def test_nothing_loaded_raises(self, backend, monkeypatch, mock_oai_response):
+        posts = self._capture_chat(monkeypatch, mock_oai_response)
+        monkeypatch.setattr(
+            "adapters.oai_compat.sync_resolve_loaded_model",
+            lambda url, b: None,
+        )
+
+        with pytest.raises(RuntimeError, match="no loaded model"):
+            OAICompatAdapter().generate(
+                self._provider(backend), [{"role": "user", "content": "hi"}], {},
+            )
+        assert posts == []

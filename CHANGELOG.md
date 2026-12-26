@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **LLM Provider: OAI Compatible** model choice `(use loaded model)`, now the default and the top of the refreshed list. At generate time the adapter asks the host what it is serving (LM Studio `loaded_instances`, Textgen `model/info`, llama.cpp / generic `GET /v1/models`) and sends that id. It never loads another model, and on Textgen it skips the force-load this node used to do. If nothing is loaded, generate fails with a clear message. Textgen without an API key sends an empty `model`, because Textgen chat answers with the resident checkpoint anyway. Not offered for OpenAI cloud. A saved model that is no longer on the host now falls back to `(use loaded model)` instead of the first catalog id. Picking a named model, or wiring `model_fallback`, behaves as before.
+
 ### Changed
 - Docs: custom-node and frontend work points at the [ComfyUI frontend extensions docs](https://github.com/Comfy-Org/ComfyUI_frontend/tree/main/docs/extensions) (`AGENTS.md`, `CODEBASE.md`, `CONTRIBUTING.md`, `.cursor/rules/comfyui-extensions.mdc`). `.cursor/` stays in git and is excluded from the registry archive. No version bump.
 - Docs: R-1 / Q11 research on selected `model` vs loaded model per backend ([`docs/research/r1-q11-model-vs-loaded.md`](docs/research/r1-q11-model-vs-loaded.md)). Findings only. No select→default sync, no version bump.

@@ -8,14 +8,23 @@ const PROVIDER_CONFIG = {
     defaultUrl: "http://localhost:1234",
     /** Textgen provider widget; absent on OAI Compatible. */
     manageMemoryWidget: null,
+    /** Offer USE_LOADED_MODEL above the catalog (matches `nodes/providers.py`). */
+    useLoadedOption: true,
   },
   LLMProviderTextGenWebUI: {
     endpoint: "/llm-bikeshed/models/textgen",
     showBackendLabel: true,
     defaultUrl: "http://localhost:5000",
     manageMemoryWidget: "manage_model_memory",
+    useLoadedOption: false,
   },
 };
+
+/** Must match `USE_LOADED_MODEL` in `model_list.py`. */
+const USE_LOADED_MODEL = "(use loaded model)";
+
+/** OpenAI cloud has no loaded model to fall back on. */
+const NO_LOADED_MODEL_BACKENDS = new Set(["openai"]);
 
 /** Debounce first auto-fetch so duplicate nodeCreated does not double-hit the backend. */
 const INITIAL_FETCH_DEBOUNCE_MS = 600;
@@ -98,9 +107,10 @@ function isRealModelName(value) {
  * @param {object} widget - The ComfyUI COMBO widget.
  * @param {string[]} models - New model list from the backend.
  * @param {string|null|undefined} savedValue - Workflow-restored value to prefer when still valid.
+ * @param {string[]} [leadingOptions] - Choices listed above the catalog; the first is the fallback.
  */
-function updateModelWidget(widget, models, savedValue) {
-  const options = [...models];
+function updateModelWidget(widget, models, savedValue, leadingOptions = []) {
+  const options = [...leadingOptions, ...models];
   const current = widget.value;
 
   const pickPreferred = () => {
@@ -245,7 +255,7 @@ app.registerExtension({
       return;
     }
 
-    const { endpoint, defaultUrl, showBackendLabel } = config;
+    const { endpoint, defaultUrl, showBackendLabel, useLoadedOption } = config;
 
     const modelWidget = node.widgets?.find((w) => w.name === "model");
     const urlWidget = node.widgets?.find((w) => w.name === "url");
@@ -280,7 +290,11 @@ app.registerExtension({
       fetchModels(endpoint, url).then(({ models, backend, loadedModel }) => {
         const saved =
           initialSavedModel !== undefined ? initialSavedModel : modelWidget.value;
-        updateModelWidget(modelWidget, models, saved);
+        const leading =
+          useLoadedOption && !NO_LOADED_MODEL_BACKENDS.has(backend)
+            ? [USE_LOADED_MODEL]
+            : [];
+        updateModelWidget(modelWidget, models, saved, leading);
         applyProviderStatus(node, backendWidget, loadedModelWidget, backend, loadedModel);
       });
     };

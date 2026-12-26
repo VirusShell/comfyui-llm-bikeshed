@@ -15,6 +15,9 @@ except ImportError:
 
 logger = logging.getLogger("llm-bikeshed")
 
+# Model COMBO choice: send whatever the host has loaded at generate time.
+USE_LOADED_MODEL = "(use loaded model)"
+
 # URL (normalized) -> monotonic time of last WARNING for connection refused
 _refused_warn_at: dict[str, float] = {}
 
@@ -452,6 +455,27 @@ def _sync_resolve_oai_compat_models(url: str) -> tuple[list[str], str, str | Non
         )
 
     return models, backend, loaded_model
+
+
+def sync_resolve_loaded_model(url: str, backend: str) -> str | None:
+    """Model id the host is serving right now, for ``USE_LOADED_MODEL``.
+
+    Same probes as the ``loaded_model`` status line. OpenAI cloud has no
+    loaded model, so it always returns ``None``.
+    """
+    try:
+        from .config.auth import resolve_provider_auth
+    except ImportError:
+        from config.auth import resolve_provider_auth
+
+    if backend == "openai":
+        return None
+    api_key, _ = resolve_provider_auth({"backend": backend})
+    if backend == "text_gen_webui":
+        return _fetch_textgen_loaded_model_from_info(url, api_key=api_key)
+    if backend == "lm_studio":
+        return _fetch_lm_studio_loaded_model(url, api_key=api_key)
+    return _fetch_loaded_model_from_oai_models(url, api_key=api_key)
 
 
 def _is_placeholder_model_name(name: str) -> bool:

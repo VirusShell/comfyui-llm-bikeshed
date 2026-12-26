@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from model_list import USE_LOADED_MODEL
 from nodes.providers import (
     LLMConnection,
     LLMProviderOAICompat,
@@ -108,6 +109,59 @@ class TestLLMProviderOAICompatTextgenHint:
                     (p,) = node.build_provider(
                         "http://h:5000", "m.gguf", "", None,
                     )
+        assert p["load_before_generate"] is True
+
+
+class TestLLMProviderOAICompatUseLoaded:
+    def test_default_model_is_use_loaded(self) -> None:
+        choices = LLMProviderOAICompat.INPUT_TYPES()["required"]["model"][0]
+        assert choices == [USE_LOADED_MODEL]
+
+    def test_validate_accepts_use_loaded(self) -> None:
+        assert LLMProviderOAICompat.VALIDATE_INPUTS(
+            model=USE_LOADED_MODEL, model_fallback="",
+        ) is True
+
+    def test_validate_still_rejects_placeholder(self) -> None:
+        msg = LLMProviderOAICompat.VALIDATE_INPUTS(
+            model="(no models found)", model_fallback="",
+        )
+        assert isinstance(msg, str)
+
+    def test_use_loaded_skips_textgen_load(self) -> None:
+        from nodes import providers as providers_mod
+
+        node = LLMProviderOAICompat()
+        with patch.object(
+            providers_mod, "detect_backend", return_value="text_gen_webui"
+        ):
+            with patch.object(
+                providers_mod, "resolve_provider_auth",
+                return_value=(None, None),
+            ):
+                with patch.object(providers_mod, "get_config", return_value={}):
+                    (p,) = node.build_provider(
+                        "http://h:5000", USE_LOADED_MODEL, "", None,
+                    )
+        assert p["model"] == USE_LOADED_MODEL
+        assert p["load_before_generate"] is False
+
+    def test_model_fallback_beats_use_loaded(self) -> None:
+        from nodes import providers as providers_mod
+
+        node = LLMProviderOAICompat()
+        with patch.object(
+            providers_mod, "detect_backend", return_value="text_gen_webui"
+        ):
+            with patch.object(
+                providers_mod, "resolve_provider_auth",
+                return_value=(None, None),
+            ):
+                with patch.object(providers_mod, "get_config", return_value={}):
+                    (p,) = node.build_provider(
+                        "http://h:5000", USE_LOADED_MODEL, "typed.gguf", None,
+                    )
+        assert p["model"] == "typed.gguf"
         assert p["load_before_generate"] is True
 
 

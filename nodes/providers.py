@@ -6,10 +6,12 @@ try:
     from ..config import get_config
     from ..config.auth import resolve_provider_auth
     from ..detection import detect_backend, normalize_oai_base_url
+    from ..model_list import USE_LOADED_MODEL
 except ImportError:
     from config import get_config
     from config.auth import resolve_provider_auth
     from detection import detect_backend, normalize_oai_base_url
+    from model_list import USE_LOADED_MODEL
 
 logger = logging.getLogger("llm-bikeshed")
 
@@ -21,6 +23,9 @@ class LLMProviderOAICompat:
 
     Auto-detects the backend at the given URL via API fingerprinting.
     Supports LM Studio, Textgen, OpenAI, llama.cpp, and any OAI-compat endpoint.
+
+    ``model`` defaults to ``USE_LOADED_MODEL``: generate sends whatever the
+    host is serving at that moment and never loads a different model.
 
     For **oobabooga Textgen**, prefer **LLM Provider: Textgen**
     (``LLMProviderTextGenWebUI``): fixed backend, ``http://localhost:5000``
@@ -39,7 +44,16 @@ class LLMProviderOAICompat:
         return {
             "required": {
                 "url": ("STRING", {"default": "http://localhost:1234"}),
-                "model": (["(refresh to load)"],),
+                "model": (
+                    [USE_LOADED_MODEL],
+                    {
+                        "tooltip": (
+                            f"{USE_LOADED_MODEL}: send whatever model the host "
+                            "is serving when generate runs (no load). Pick a "
+                            "named model to request that one instead."
+                        ),
+                    },
+                ),
             },
             "optional": {
                 "model_fallback": (
@@ -59,9 +73,11 @@ class LLMProviderOAICompat:
     ) -> bool | str:
         """Reject placeholder model ids before queueing the workflow."""
         resolved = (model_fallback or "").strip() or (model or "").strip()
+        if resolved == USE_LOADED_MODEL:
+            return True
         if not resolved or resolved.startswith("("):
             return (
-                "Select a model from the dropdown "
+                f"Select a model or {USE_LOADED_MODEL} from the dropdown "
                 "(click Refresh Models if the list is empty)"
             )
         return True
@@ -111,7 +127,9 @@ class LLMProviderOAICompat:
             "model": resolved_model,
             "timeout": timeout,
             "lifecycle": lifecycle,
-            "load_before_generate": backend == "text_gen_webui",
+            "load_before_generate": (
+                backend == "text_gen_webui" and resolved_model != USE_LOADED_MODEL
+            ),
         }
         return (provider,)
 

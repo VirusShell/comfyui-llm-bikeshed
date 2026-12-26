@@ -175,7 +175,7 @@ These nodes stay registered. They are not the intended new-graph path.
 | **LLM Options: LM Studio** | Sampling wall | temperature, top_p, max_tokens, seed, stop, top_k, repeat_penalty, presence_penalty, frequency_penalty. Toggles. |
 | **LLM Options: OpenAI** | Sampling wall | Core Chat Completions: temperature, top_p, max_tokens, max_completion_tokens, seed, stop, presence_penalty, frequency_penalty. Toggles. |
 | **LLM Options: Textgen** | Sampling wall | temperature, top_p, max_tokens, seed, stop, top_k, min_p, repeat_penalty, presence_penalty, frequency_penalty, typical_p, tfs. Toggles. |
-| **LLM Provider: OAI Compatible** | OpenAI-style HTTP (detected at `url`) | Optional `lifecycle` input; models via `POST /llm-bikeshed/models/oai-compat` |
+| **LLM Provider: OAI Compatible** | OpenAI-style HTTP (detected at `url`) | Optional `lifecycle` input; models via `POST /llm-bikeshed/models/oai-compat`. Default model `(use loaded model)` sends whatever the host is serving at generate time (not offered for OpenAI cloud) |
 | **LLM Provider: Textgen** | Textgen-only URL + its own memory toggle | Models via `POST /llm-bikeshed/models/textgen` (no fingerprinting) |
 | **LLM Lifecycle: LM Studio** | TTL + `context_length` into OAI Compatible | Same idea as Connection's LM Studio face while Manage VRAM is ON |
 | **LLM Lifecycle: Textgen** | `manage_model_memory` into OAI Compatible | Same idea as Connection **Manage VRAM** on a Textgen face |

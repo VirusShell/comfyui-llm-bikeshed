@@ -73,3 +73,37 @@ class TestLoadedModelParsing:
         assert loaded == "m1"
         mock_loaded.assert_called_once()
 
+
+@patch("config.auth.get_api_key", return_value=None)
+@patch("config.auth.get_textgen_auth_keys", return_value=("k", "admin"))
+class TestSyncResolveLoadedModel:
+    def test_openai_has_no_loaded_model(self, _tg, _api) -> None:
+        with patch.object(model_list, "_fetch_loaded_model_from_oai_models") as m:
+            assert model_list.sync_resolve_loaded_model("http://h", "openai") is None
+        m.assert_not_called()
+
+    def test_lm_studio_uses_rest_loaded_instances(self, _tg, _api) -> None:
+        with patch.object(
+            model_list, "_fetch_lm_studio_loaded_model", return_value="active",
+        ) as m:
+            loaded = model_list.sync_resolve_loaded_model("http://h", "lm_studio")
+        assert loaded == "active"
+        m.assert_called_once_with("http://h", api_key=None)
+
+    def test_textgen_uses_model_info_with_api_key(self, _tg, _api) -> None:
+        with patch.object(
+            model_list, "_fetch_textgen_loaded_model_from_info", return_value="ckpt",
+        ) as m:
+            assert (
+                model_list.sync_resolve_loaded_model("http://h", "text_gen_webui")
+                == "ckpt"
+            )
+        m.assert_called_once_with("http://h", api_key="k")
+
+    def test_llamacpp_uses_v1_models(self, _tg, _api) -> None:
+        with patch.object(
+            model_list, "_fetch_loaded_model_from_oai_models", return_value="m.gguf",
+        ):
+            loaded = model_list.sync_resolve_loaded_model("http://h", "llamacpp")
+        assert loaded == "m.gguf"
+
