@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from nodes.generation import LLMGenerate, LLMGenerateAdvanced, _build_messages
+import pytest
+
+from nodes.generation import LLMGenerate, _build_messages, generate_advanced
+from nodes.images import images_to_data_urls, ordered_images
 
 # ---------------------------------------------------------------------------
 # _build_messages
@@ -138,7 +141,6 @@ class TestLLMGenerateAdvancedMetaPrecedence:
         return {"adapter": "oai_compat", "url": f"http://{name}:1234"}
 
     def test_explicit_provider_wins_over_meta(self) -> None:
-        node = LLMGenerateAdvanced()
         explicit_prov = self._make_provider("explicit")
         meta_prov = self._make_provider("meta")
         meta_input = {"provider": meta_prov, "options": {}}
@@ -148,7 +150,7 @@ class TestLLMGenerateAdvancedMetaPrecedence:
 
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            text, meta_out = node.generate(
+            text, meta_out = generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,
@@ -162,7 +164,6 @@ class TestLLMGenerateAdvancedMetaPrecedence:
         assert meta_out["provider"]["url"] == "http://explicit:1234"
 
     def test_meta_provider_used_when_no_explicit(self) -> None:
-        node = LLMGenerateAdvanced()
         meta_prov = self._make_provider("meta")
         meta_input = {"provider": meta_prov, "options": {"temperature": 0.5}}
 
@@ -171,7 +172,7 @@ class TestLLMGenerateAdvancedMetaPrecedence:
 
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            text, meta_out = node.generate(
+            text, meta_out = generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,
@@ -183,7 +184,6 @@ class TestLLMGenerateAdvancedMetaPrecedence:
         assert call_provider["url"] == "http://meta:1234"
 
     def test_explicit_options_wins_over_meta(self) -> None:
-        node = LLMGenerateAdvanced()
         provider = self._make_provider("host")
         explicit_opts = {"temperature": 0.9, "max_tokens": 2048}
         meta_opts = {"temperature": 0.1, "max_tokens": 100}
@@ -194,7 +194,7 @@ class TestLLMGenerateAdvancedMetaPrecedence:
 
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            text, meta_out = node.generate(
+            text, meta_out = generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,
@@ -212,7 +212,6 @@ class TestLLMGenerateAdvancedMetaPrecedence:
         assert meta_out["options"]["seed"] == 0
 
     def test_meta_options_used_when_no_explicit(self) -> None:
-        node = LLMGenerateAdvanced()
         provider = self._make_provider("host")
         meta_opts = {"temperature": 0.3}
         meta_input = {"provider": provider, "options": meta_opts}
@@ -222,7 +221,7 @@ class TestLLMGenerateAdvancedMetaPrecedence:
 
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            text, meta_out = node.generate(
+            text, meta_out = generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,
@@ -235,9 +234,8 @@ class TestLLMGenerateAdvancedMetaPrecedence:
         assert call_options["temperature"] == 0.3
 
     def test_no_provider_no_meta_raises(self) -> None:
-        node = LLMGenerateAdvanced()
         try:
-            node.generate(
+            generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,
@@ -268,13 +266,12 @@ class TestLLMGenerateAdvancedSeed:
         options: dict | None = None,
         meta: dict | None = None,
     ) -> dict:
-        node = LLMGenerateAdvanced()
         mock_adapter = MagicMock()
         mock_adapter.generate.return_value = "text"
         provider = self._make_provider()
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            node.generate(
+            generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=seed,
@@ -346,15 +343,6 @@ class TestGenerateFaceShape:
         assert required["max_tokens"][1]["min"] == 0
         assert required["max_tokens"][1]["default"] == 1024
 
-    def test_advanced_keeps_optional_sockets_and_token_knob(self) -> None:
-        required = LLMGenerateAdvanced.INPUT_TYPES()["required"]
-        optional = LLMGenerateAdvanced.INPUT_TYPES()["optional"]
-        keys = list(required)
-        assert keys.index("max_tokens") < keys.index("seed")
-        assert required["max_tokens"][1]["min"] == 0
-        assert "temperature" not in required
-        assert set(optional) == {"provider", "options", "meta"}
-
 
 class TestAdvancedFaceMaxTokens:
     """Face >= 1 wins. Face 0 leaves Options / meta token limits in place."""
@@ -367,13 +355,14 @@ class TestAdvancedFaceMaxTokens:
         }
 
     def _opts(self, **kwargs: object) -> dict:
-        node = LLMGenerateAdvanced()
         mock_adapter = MagicMock()
         mock_adapter.generate.return_value = "text"
         provider = kwargs.pop("provider", self._provider())
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            node.generate(system_prompt="", prompt="Hello", provider=provider, **kwargs)
+            generate_advanced(
+                system_prompt="", prompt="Hello", provider=provider, **kwargs
+            )
         self.call = mock_adapter.generate.call_args
         return self.call[0][2]
 
@@ -402,10 +391,9 @@ class TestUnloadOnInterruptProperty:
     """Q5: property is not a face widget; missing workflow blob stays off."""
 
     def test_property_not_a_required_widget(self) -> None:
-        for cls in (LLMGenerate, LLMGenerateAdvanced):
-            types = cls.INPUT_TYPES()
-            assert "unload_on_interrupt" not in types["required"]
-            assert "unload_on_interrupt" not in types.get("optional", {})
+        types = LLMGenerate.INPUT_TYPES()
+        assert "unload_on_interrupt" not in types["required"]
+        assert "unload_on_interrupt" not in types.get("optional", {})
 
     def test_basic_passes_flag_from_workflow_properties(self) -> None:
         node = LLMGenerate()
@@ -436,7 +424,6 @@ class TestUnloadOnInterruptProperty:
         assert mock_adapter.generate.call_args.kwargs["unload_on_interrupt"] is True
 
     def test_missing_workflow_defaults_off(self) -> None:
-        node = LLMGenerateAdvanced()
         mock_adapter = MagicMock()
         mock_adapter.generate.return_value = "text"
         provider = {
@@ -446,7 +433,7 @@ class TestUnloadOnInterruptProperty:
         }
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False):
-            node.generate(
+            generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 max_tokens=0,
@@ -454,3 +441,138 @@ class TestUnloadOnInterruptProperty:
                 provider=provider,
             )
         assert mock_adapter.generate.call_args.kwargs["unload_on_interrupt"] is False
+
+
+# ---------------------------------------------------------------------------
+# Image inputs (Advanced)
+# ---------------------------------------------------------------------------
+
+
+class TestBuildMessagesWithImages:
+    """Images go into the user turn ahead of the prompt, in order."""
+
+    def test_no_images_keeps_string_content(self) -> None:
+        msgs = _build_messages("sys", "Hello", [])
+        assert msgs[-1] == {"role": "user", "content": "Hello"}
+
+    def test_images_precede_text_in_order(self) -> None:
+        msgs = _build_messages("sys", "Use <image1>", ["data:a", "data:b"])
+        assert msgs[0] == {"role": "system", "content": "sys"}
+        content = msgs[1]["content"]
+        assert [part["type"] for part in content] == ["image_url", "image_url", "text"]
+        assert content[0]["image_url"]["url"] == "data:a"
+        assert content[1]["image_url"]["url"] == "data:b"
+        assert content[2]["text"] == "Use <image1>"
+
+    def test_system_message_stays_text_only(self) -> None:
+        msgs = _build_messages("sys", "Hello", ["data:a"])
+        assert msgs[0]["content"] == "sys"
+
+
+class TestOrderedImages:
+    """Autogrow dict values come back in slot order, skipping empty slots."""
+
+    def test_none_and_empty(self) -> None:
+        assert ordered_images(None) == []
+        assert ordered_images({}) == []
+
+    def test_slot_order_not_dict_order(self) -> None:
+        images = {"image_3": "c", "image_1": "a", "image_2": None, "image_10": "j"}
+        assert ordered_images(images) == ["a", "c", "j"]
+
+
+class TestImagesToDataUrls:
+    """IMAGE tensors encode as PNG data URLs; batches flatten per frame."""
+
+    @pytest.fixture(autouse=True)
+    def _deps(self) -> None:
+        self.np = pytest.importorskip("numpy")
+        pytest.importorskip("PIL")
+
+    def _decode(self, url: str):
+        import base64
+        import io
+
+        from PIL import Image
+
+        prefix = "data:image/png;base64,"
+        assert url.startswith(prefix)
+        return Image.open(io.BytesIO(base64.b64decode(url[len(prefix):])))
+
+    def test_batch_flattens_in_order(self) -> None:
+        batch = self.np.zeros((2, 8, 16, 3), dtype=self.np.float32)
+        batch[1] = 1.0
+        urls = images_to_data_urls([batch, batch[:1]])
+        assert len(urls) == 3
+        assert self._decode(urls[0]).getpixel((0, 0)) == (0, 0, 0)
+        assert self._decode(urls[1]).getpixel((0, 0)) == (255, 255, 255)
+
+    def test_max_side_downscales_keeping_aspect(self) -> None:
+        image = self.np.zeros((1, 100, 400, 3), dtype=self.np.float32)
+        (url,) = images_to_data_urls([image], max_side=200)
+        assert self._decode(url).size == (200, 50)
+
+    def test_small_images_not_enlarged_and_zero_is_native(self) -> None:
+        image = self.np.zeros((1, 10, 20, 3), dtype=self.np.float32)
+        for max_side in (200, 0):
+            (url,) = images_to_data_urls([image], max_side=max_side)
+            assert self._decode(url).size == (20, 10)
+
+    def test_alpha_flattens_to_rgb_on_white(self) -> None:
+        image = self.np.zeros((1, 4, 4, 4), dtype=self.np.float32)
+        (url,) = images_to_data_urls([image])
+        decoded = self._decode(url)
+        assert decoded.mode == "RGB"
+        assert decoded.getpixel((0, 0)) == (255, 255, 255)
+
+    def test_single_frame_without_batch_dim(self) -> None:
+        image = self.np.ones((4, 6, 3), dtype=self.np.float32)
+        (url,) = images_to_data_urls([image])
+        assert self._decode(url).size == (6, 4)
+
+
+class TestGenerateAdvancedImages:
+    """Images reach the adapter as content parts and never enter meta."""
+
+    def test_images_sent_and_meta_clean(self) -> None:
+        mock_adapter = MagicMock()
+        mock_adapter.generate.return_value = "text"
+        provider = {
+            "adapter": "oai_compat",
+            "url": "http://host",
+            "backend": "llamacpp",
+        }
+        with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
+             patch("nodes.generation.has_downstream_gen_node", return_value=False), \
+             patch(
+                 "nodes.generation.images_to_data_urls",
+                 return_value=["data:a", "data:b"],
+             ) as encode:
+            _, meta_out = generate_advanced(
+                system_prompt="Image 1 is the subject.",
+                prompt="Describe",
+                provider=provider,
+                images=["tensor_a", "tensor_b"],
+                image_max_side=512,
+            )
+        encode.assert_called_once_with(["tensor_a", "tensor_b"], 512)
+        messages = mock_adapter.generate.call_args[0][1]
+        parts = messages[-1]["content"]
+        assert [p["type"] for p in parts] == ["image_url", "image_url", "text"]
+        assert "data:a" not in repr(meta_out)
+        assert set(meta_out) == {"provider", "options"}
+
+    def test_no_images_skips_encoding(self) -> None:
+        mock_adapter = MagicMock()
+        mock_adapter.generate.return_value = "text"
+        with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
+             patch("nodes.generation.has_downstream_gen_node", return_value=False), \
+             patch("nodes.generation.images_to_data_urls") as encode:
+            generate_advanced(
+                system_prompt="",
+                prompt="Hello",
+                provider={"adapter": "oai_compat", "url": "http://host"},
+                images=[],
+            )
+        encode.assert_not_called()
+        assert mock_adapter.generate.call_args[0][1][-1]["content"] == "Hello"

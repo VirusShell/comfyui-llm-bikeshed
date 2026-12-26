@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import config as config_module
-from nodes.generation import LLMGenerate, LLMGenerateAdvanced
+from nodes.generation import LLMGenerate, generate_advanced
 from nodes.lifecycle import LLMLifecycleLMStudio
 from nodes.providers import (
     LLMConnection,
@@ -196,7 +196,7 @@ class TestWorkflowJsonKeySecurity:
                 system_prompt="",
                 prompt="Hello",
             )
-            _, adv_meta = LLMGenerateAdvanced().generate(
+            _, adv_meta = generate_advanced(
                 system_prompt="",
                 prompt="Hello",
                 seed=0,

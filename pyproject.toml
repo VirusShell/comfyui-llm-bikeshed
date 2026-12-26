@@ -39,7 +39,8 @@ include = ["adapters*", "config*", "graph*", "nodes*", "server*"]
 exclude = ["tests*"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.4.0"]
+# numpy / Pillow ship with ComfyUI; dev needs them for image-encoding tests.
+dev = ["pytest>=7.0", "ruff>=0.4.0", "numpy>=1.24", "Pillow>=10.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -62,4 +63,6 @@ select = ["E", "F", "W", "I"]
 dev = [
     "pytest>=7.0",
     "ruff>=0.4.0",
+    "numpy>=1.24",
+    "Pillow>=10.0",
 ]

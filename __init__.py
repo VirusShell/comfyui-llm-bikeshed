@@ -1,7 +1,8 @@
 """ComfyUI LLM Bikeshed — local LLM text generation nodes."""
 
 try:
-    from .nodes.generation import LLMGenerate, LLMGenerateAdvanced
+    from .nodes.generate_advanced import LLMGenerateAdvanced
+    from .nodes.generation import LLMGenerate
     from .nodes.lifecycle import LLMLifecycleLMStudio, LLMLifecycleTextGenWebUI
     from .nodes.options_lm_studio import LLMOptionsLMStudio
     from .nodes.options_openai import LLMOptionsOpenAI

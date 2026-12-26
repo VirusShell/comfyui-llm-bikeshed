@@ -44,7 +44,7 @@ ComfyUI discovers custom nodes by scanning `custom_nodes/` subdirectories. Each 
 | `LLMLifecycleLMStudio` | LLM Lifecycle: LM Studio | `nodes/lifecycle.py` |
 | `LLMLifecycleTextGenWebUI` | LLM Lifecycle: Textgen | `nodes/lifecycle.py` |
 | `LLMGenerate` | LLM Generate (Basic) | `nodes/generation.py` |
-| `LLMGenerateAdvanced` | LLM Generate (Advanced) | `nodes/generation.py` |
+| `LLMGenerateAdvanced` | LLM Generate (Advanced) | `nodes/generate_advanced.py` (V3) |
 | `LLMOptionsLMStudio` | LLM Options: LM Studio | `nodes/options_lm_studio.py` |
 | `LLMOptionsOpenAI` | LLM Options: OpenAI | `nodes/options_openai.py` |
 | `LLMOptionsTextGenWebUI` | LLM Options: Textgen | `nodes/options_text_gen_webui.py` |
@@ -84,7 +84,9 @@ comfyui-llm-bikeshed/
 ├── nodes/                      # ComfyUI node class definitions
 │   ├── providers.py            # Connection + OAI Compatible + Textgen providers
 │   ├── lifecycle.py            # LM Studio TTL + Textgen memory widgets
-│   ├── generation.py           # Basic + Advanced; Advanced is the intended spine
+│   ├── generation.py           # Basic node + generate_advanced() run path
+│   ├── generate_advanced.py    # Advanced (V3 schema, autogrow images); intended spine
+│   ├── images.py               # IMAGE tensors → PNG data URLs; slot order
 │   ├── options_base.py         # Shared toggle-options builder
 │   ├── options_lm_studio.py
 │   ├── options_openai.py
@@ -143,8 +145,8 @@ Legacy graphs that still load: Provider ± Lifecycle → Basic or Advanced, and 
 1. **Connection / Provider nodes** build an `LLM_PROVIDER` dict: `backend`, `adapter`, `url`, `model`, `timeout`, optional `lifecycle` (and Connection may set `load_before_generate`). **LLM Connection** is the new-graph node; legacy Provider nodes remain. Connection embeds lifecycle only when **Manage VRAM** is ON for Textgen or LM Studio.
 2. **Lifecycle nodes** (legacy) output `LLM_LIFECYCLE` (LM Studio `ttl`/`context_length`, or Textgen `manage_model_memory`). They stay registered. Connection uses the same adapter hooks behind one toggle; LM Studio `ttl` / `context_length` show only on that face while Manage VRAM is ON.
 3. **Options nodes** (legacy) output `LLM_OPTIONS` — only toggle-enabled parameters are included (`nodes/options_base.py`). The Advanced face `max_tokens` does not require this socket.
-4. **Generation nodes** call `get_adapter(provider["adapter"]).generate(...)`, return `(text, meta)`. **LLM Generate (Advanced)** is the intended spine: optional provider / options / meta, with face `max_tokens` above `seed`. Basic stays registered (temperature + max_tokens + seed). `max_tokens` `0` omits the face cap; `>= 1` sends it (`max_completion_tokens` when `backend` is `openai`, otherwise `max_tokens`). Seed is always written from the widget, including `0`. Advanced accepts upstream `meta` for chaining; `graph.introspection.has_downstream_gen_node` sets `skip_unload` when another generation node is downstream on the `meta` output. Interrupt unload is **not** a face widget: LiteGraph property `unload_on_interrupt` (default off) is read from `extra_pnginfo.workflow.nodes[].properties`. It unloads on Cancel only when the provider dict has a lifecycle (Manage VRAM ON or a legacy lifecycle). Prompts without that workflow blob stay off.
-5. **Caching / `IS_CHANGED` (deliberate):** Both `LLMGenerate` and `LLMGenerateAdvanced` implement `IS_CHANGED` as `return float("NaN")`. ComfyUI treats NaN fingerprints as never-equal, so generate nodes **always re-execute** on queue. That is intentional for LLM calls (non-deterministic / external HTTP); do not "fix" to a stable hash or seed fingerprint unless product explicitly wants cached skips. Standards note: `IS_CHANGED` is an equality fingerprint, not a boolean — `True` every time would incorrectly skip reruns.
+4. **Generation nodes** call `get_adapter(provider["adapter"]).generate(...)`, return `(text, meta)`. **LLM Generate (Advanced)** is the intended spine: optional provider / options / meta, with face `max_tokens` above `seed`. Basic stays registered (temperature + max_tokens + seed). `max_tokens` `0` omits the face cap; `>= 1` sends it (`max_completion_tokens` when `backend` is `openai`, otherwise `max_tokens`). Seed is always written from the widget, including `0`. Advanced also takes up to 10 autogrow IMAGE inputs (`image_1`…`image_10`): `nodes/images.py` encodes each frame as a PNG data URL (alpha flattened, longest side capped by `image_max_side`), and `_build_messages` puts them ahead of the prompt as `image_url` parts in the user turn. No images keeps string content; images never enter `meta`. Advanced accepts upstream `meta` for chaining; `graph.introspection.has_downstream_gen_node` sets `skip_unload` when another generation node is downstream on the `meta` output. Interrupt unload is **not** a face widget: LiteGraph property `unload_on_interrupt` (default off) is read from `extra_pnginfo.workflow.nodes[].properties`. It unloads on Cancel only when the provider dict has a lifecycle (Manage VRAM ON or a legacy lifecycle). Prompts without that workflow blob stay off.
+5. **Caching / `IS_CHANGED` (deliberate):** `LLMGenerate` implements `IS_CHANGED` and `LLMGenerateAdvanced` implements the V3 equivalent `fingerprint_inputs`, both as `return float("NaN")`. ComfyUI treats NaN fingerprints as never-equal, so generate nodes **always re-execute** on queue. That is intentional for LLM calls (non-deterministic / external HTTP); do not "fix" to a stable hash or seed fingerprint unless product explicitly wants cached skips. Standards note: `IS_CHANGED` is an equality fingerprint, not a boolean — `True` every time would incorrectly skip reruns.
 
 ### Adapters (`adapters/`)
 
@@ -259,7 +261,8 @@ Implements P-10 chain-aware unload deferral: walks the ComfyUI `PROMPT` dict to 
 | `test_config.py` | Config merge and key resolution |
 | `test_detection.py` | Backend fingerprinting |
 | `test_endpoints.py` | PromptServer route handlers (mocked) |
-| `test_generation.py` | Generation nodes; meta must not leak secrets |
+| `test_generation.py` | Generation nodes, image messages and encoding; meta must not leak secrets |
+| `test_generate_advanced_v3.py` | Advanced V3 schema; skipped unless ComfyUI's `comfy_api` is importable |
 | `test_graph.py` | Graph utilities |
 | `test_graph_introspection.py` | Downstream node detection |
 | `test_interrupt.py` | Cancel/interrupt during HTTP |
@@ -420,7 +423,7 @@ These paths are excluded from normal git workflow or never committed:
 2. **Imports:** Node and adapter modules use `try/except ImportError` with relative (`..`) and absolute fallbacks so code works both inside ComfyUI's custom-node loader and in pytest.
 3. **Secrets:** Never put API keys in widgets, provider dicts, or `LLM_META` outputs. Use `config.auth.resolve_provider_auth` at HTTP time.
 4. **Parameters:** Unsupported backend params are dropped with info-level logs, not user-facing errors.
-5. **Node spec:** Target ComfyUI **V1** node API (`INPUT_TYPES`, `RETURN_TYPES`, `FUNCTION`, `CATEGORY`).
+5. **Node spec:** Target ComfyUI **V1** node API (`INPUT_TYPES`, `RETURN_TYPES`, `FUNCTION`, `CATEGORY`). Exception: **LLM Generate (Advanced)** is a V3 `io.ComfyNode` because autogrow image inputs exist only in V3. It is still registered through `NODE_CLASS_MAPPINGS` (ComfyUI ignores `comfy_entrypoint` when that mapping exists). Keep its face widget names and order stable; saved `widgets_values` are positional. Keep its run logic in `generate_advanced()` so tests do not need `comfy_api`.
 6. **Logging:** Logger name `llm-bikeshed` throughout.
 7. **Quality gates:** `python -m pytest -q` and `ruff check .` before PRs.
 8. **Changelog:** User-visible changes under `[Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md).

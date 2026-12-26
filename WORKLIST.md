@@ -22,6 +22,7 @@ Direction for Q1–Q10 + max_tokens is locked; code/docs work may proceed under 
 - [ ] **Q1 follow-through** — unregister/hide legacy Provider + Lifecycle after Connection path confirmed (**registry**)
 - [ ] **Options merge/delete** — Q3 direction is thin/no Options on new-graph spine; merge/delete and height stay escalate/deferred (**deletes**)
 - [ ] Publish / credential surface changes
+- [ ] **Multi-image Advanced Generate (Vir 2026-12-26)** — code landed, not live-tested. Advanced moved to V3 for autogrow `image_1`…`image_10`; images sent as PNG `image_url` parts ahead of the prompt; `image_max_side` cap. Awaiting Vir's live test (old-workflow load, llama-server vision, text-only regression). Follow-ups not started: JSON field extract for Prompt Enhancer output, temperature / top_p / top_k on the face, `enable_thinking` passthrough, vision capability on the Connection status line, Textgen mmproj on Manage VRAM load.
 - [x] **Q11 partial (legacy OAI Compatible only, Vir 2026-12-26)** — explicit `(use loaded model)` COMBO choice, now the default: generate sends the host's resident id and never loads. It is an explicit choice, not a sync: refresh still never writes `loaded_model` into a named pick. Connection and the Textgen provider are unchanged.
 - [ ] **Q11 implementation** — loaded→default on local hosts is a future design. Select-always stays (the graph `model` is what generate sends). Do **not** implement sync, select-preload, or Q11 UI until Vir greenlights an overhaul. Findings: [`docs/research/r1-q11-model-vs-loaded.md`](docs/research/r1-q11-model-vs-loaded.md).
 
@@ -34,7 +35,7 @@ Direction for Q1–Q10 + max_tokens is locked; code/docs work may proceed under 
 - [~] **LLM Options node / height** (Textgen 24 toggles / LM Studio 18) - Vir Q3 docs direction is probably no separate Options node; at most expose average-user knobs on Generate and leave the rest to host defaults. Keep current nodes for compatibility, but do not implement merge/delete or height polish until explicitly tasked.
 - [~] Empirical lifecycle chain QA (A-15 / A-18 / A-19 / A-22); P-11 URL->model refresh. Q5 interrupt unload **shipped** (property, default off) — do not reopen unload-on-cancel as an open design choice. Same gate: after composition direction, or ask Vir.
 - [~] Inline preset dropdown on generation nodes (post-v1; A-6 / qol)
-- [~] Chat nodes, Image Describe, Structured Output, extra cloud APIs (tracker tabled; CODEBASE open-design pointer only)
+- [~] Chat nodes, separate Image Describe / batch describe node, Structured Output, extra cloud APIs (image input on Advanced shipped above) (tracker tabled; CODEBASE open-design pointer only)
 - [~] Cooperative interrupt for long llama.cpp reasoning without unloading the model (qol Future / research)
 
 ## Done (recent)

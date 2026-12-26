@@ -12,16 +12,16 @@ ComfyUI custom nodes for local LLM text generation. The intended new graph is **
 ## Features
 
 - **LLM Connection** (start here) — host mode (Auto or pin LM Studio / Textgen / llama.cpp / OpenAI / Generic OAI), URL + model, one **Manage VRAM** toggle for Textgen and LM Studio, secret-free status. Models via `POST /llm-bikeshed/models/connection`. Picking a model does not load weights.
-- **LLM Generate (Advanced)** (intended Generate) — face `max_tokens` above `seed`. `0` omits the output cap. Optional `provider` / `options` / `meta`. No Options node on this path.
+- **LLM Generate (Advanced)** (intended Generate) — face `max_tokens` above `seed`. `0` omits the output cap. Optional `provider` / `options` / `meta`, and up to 10 optional images for a vision model (slots grow as you connect them). No Options node on this path.
 - **2 Utility nodes** — Preset Loader and Load Text File
 - **VRAM** — Connection **Manage VRAM** (default ON) loads and unloads Textgen, or sets LM Studio TTL, around generation. Chain-aware unload uses `meta`. OpenAI, generic, and llama.cpp hide the toggle; chat still runs.
 - **Secure** — API keys from config or environment variables, never in workflow JSON
-- **Minimal dependencies** — only `pyyaml` and `requests` (no provider SDKs)
+- **Minimal dependencies** — only `pyyaml` and `requests` (no provider SDKs). Image encoding uses the numpy and Pillow that ComfyUI already ships.
 - **Legacy** — Basic Generate, Options, Provider, and Lifecycle nodes stay registered (see [Legacy / compatibility](#legacy--compatibility))
 
 ## Requirements
 
-- ComfyUI (V1 node spec)
+- ComfyUI with the V3 node API (`comfy_api.latest`, autogrow inputs). **LLM Generate (Advanced)** is a V3 node; the other nodes use the V1 spec. Built against ComfyUI 0.49.3 / frontend 1.61.21.
 - Python 3.10+
 - At least one LLM backend running, for example:
   - [LM Studio](https://lmstudio.ai/) (default: `http://localhost:1234`)
@@ -147,8 +147,20 @@ The Generate node for new graphs. Outputs `text` (STRING) and `meta` (LLM_META).
 | `system_prompt` / `prompt` | Chat messages. Empty system text is omitted. |
 | `max_tokens` | Output cap only (not prompt + completion). Sits **above** `seed`. Default 1024. Min 0, max 128000. |
 | `seed` | Always sent, including `0`. |
+| `image_max_side` | Longest side in pixels for connected images before sending (default 1024). Smaller images are not enlarged. `0` sends native size. |
 | `provider` | Optional socket. Connect **LLM Connection** here. |
 | `options` / `meta` | Optional. Not part of the intended path. `meta` carries provider + options from an upstream Generate for chaining. An explicit `provider` or `options` wins over `meta`. |
+| `image_1` … `image_10` | Optional IMAGE sockets. A new slot appears when you fill the last one. See [Images](#images-vision-models). |
+
+#### Images (vision models)
+
+Connected images go into the user message ahead of the prompt, in slot order (`image_1` first), as base64 PNG `image_url` parts on `/v1/chat/completions`. A batch on one slot sends one image per frame. Transparency is flattened onto white. With no image connected the request is unchanged.
+
+- The model must accept images: llama.cpp `llama-server` with `--mmproj`, Textgen with a vision model (llama.cpp loader + mmproj, or ExLlamaV3), LM Studio with a vision model, or an OpenAI vision model.
+- Describe each image's role in `system_prompt` or `prompt` (for example "Image 1 is the subject, image 2 is the style reference"). Images themselves are only sent in the user turn.
+- Images are not carried in `meta`. Each chained Generate needs its own images.
+- Images cost context. Lower `image_max_side`, or cap per-image tokens on the host (`llama-server --image-max-tokens`), when several large images overflow the context window.
+- Not verified on every host: Textgen loads triggered by **Manage VRAM** send only the model name, so attach the mmproj in Textgen's own settings. LM Studio has an open bug rejecting some base64 data URLs ([lmstudio-bug-tracker#1752](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1752)); this pack sends PNG.
 
 - **`max_tokens` `0`** omits this face cap (host default). On Advanced, `0` leaves an Options or `meta` token limit in place if one is already there. **`1` or more** replaces that limit and is sent.
 - **OpenAI** (`backend` `openai`): the face value is sent as `max_completion_tokens`. Other hosts get `max_tokens`. A legacy Options `max_tokens` toggle still sends `max_tokens`. If both fields are set, `max_completion_tokens` wins. Sampling params are not stripped for cloud. No native Anthropic.
@@ -244,7 +256,7 @@ Pressing **Cancel** in ComfyUI stops the generation node and lets the queue cont
 
 ## Out of scope (current release)
 
-- Image/vision describe nodes
+- A separate Image Describe node or batch describe (one request per image). Image input on **LLM Generate (Advanced)** is supported.
 - Chat/conversation history nodes
 - Structured output (JSON schema enforcement)
 - Full OpenAI API surface (tools, streaming, JSON mode, etc.) - only core chat sampling params in v0; additional cloud providers (Anthropic, Gemini, etc.)

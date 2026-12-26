@@ -11,37 +11,54 @@ except ImportError:
     from config.auth import public_provider
     from graph.introspection import has_downstream_gen_node
 
+from .images import images_to_data_urls
 
-def _build_messages(system_prompt: str, prompt: str) -> list[dict[str, str]]:
+
+def _build_messages(
+    system_prompt: str, prompt: str, image_urls: list[str] | None = None
+) -> list[dict]:
     """Build message list for LLM chat completion.
 
     Args:
         system_prompt: System prompt text. Omitted from messages if empty.
         prompt: User prompt text. Always included.
+        image_urls: Image data URLs for the user turn, in reference order.
+            Without images the user content stays a plain string.
 
     Returns:
         List of message dicts with 'role' and 'content' keys.
     """
-    messages: list[dict[str, str]] = []
+    messages: list[dict] = []
     if system_prompt:
         messages.append({"role": "system", "content": str(system_prompt)})
-    messages.append({"role": "user", "content": str(prompt)})
+    if image_urls:
+        content: list[dict] = [
+            {"type": "image_url", "image_url": {"url": url}} for url in image_urls
+        ]
+        content.append({"type": "text", "text": str(prompt)})
+        messages.append({"role": "user", "content": content})
+    else:
+        messages.append({"role": "user", "content": str(prompt)})
     return messages
 
+
+MAX_TOKENS_DEFAULT = 1024
+MAX_TOKENS_MAX = 128000
+MAX_TOKENS_TOOLTIP = (
+    "Output token cap only (not prompt + completion). "
+    "0 omits this face limit so the host default applies; "
+    "an Options or meta limit is kept. "
+    "1 or more is sent. No prompt cap; you own timeout and OOM."
+)
 
 # Output cap on the Generate face. 0 is a real value: omit this face limit.
 _MAX_TOKENS_INPUT = (
     "INT",
     {
-        "default": 1024,
+        "default": MAX_TOKENS_DEFAULT,
         "min": 0,
-        "max": 128000,
-        "tooltip": (
-            "Output token cap only (not prompt + completion). "
-            "0 omits this face limit so the host default applies; "
-            "an Options or meta limit is kept. "
-            "1 or more is sent. No prompt cap; you own timeout and OOM."
-        ),
+        "max": MAX_TOKENS_MAX,
+        "tooltip": MAX_TOKENS_TOOLTIP,
     },
 )
 
@@ -218,126 +235,61 @@ class LLMGenerate:
         return (text, meta)
 
 
-class LLMGenerateAdvanced:
-    """Intended Generate spine — Advanced shape plus an output-token knob.
+def generate_advanced(
+    system_prompt: str,
+    prompt: str,
+    max_tokens: int = 0,
+    seed: int = 0,
+    provider: dict | None = None,
+    options: dict | None = None,
+    meta: dict | None = None,
+    images: list | None = None,
+    image_max_side: int = 0,
+    prompt_graph: dict | None = None,
+    unique_id: object = None,
+    extra_pnginfo: object = None,
+) -> tuple[str, dict]:
+    """Run **LLM Generate (Advanced)**: provider/options from inputs or meta.
 
-    ``max_tokens`` sits above ``seed``. Optional provider / options / meta
-    stay. Basic stays registered; this class is not a rename.
+    ``images`` are IMAGE batches in reference order; they go into the user
+    turn only and never into ``meta``. The V3 node class in
+    ``nodes/generate_advanced.py`` is a thin wrapper around this function.
     """
+    # Meta precedence: explicit inputs win over meta values
+    resolved_provider = provider or (meta.get("provider") if meta else None)
+    if resolved_provider is None:
+        raise ValueError(
+            "No provider configured. Connect a Provider node or a meta input."
+        )
 
-    CATEGORY = "LLM Bikeshed/generation"
-    RETURN_TYPES = ("STRING", "LLM_META")
-    RETURN_NAMES = ("text", "meta")
-    OUTPUT_TOOLTIPS = (
-        "",
-        "Carries provider + options for chaining to downstream generation nodes.",
+    resolved_options = dict(
+        options or (meta.get("options") if meta else None) or {}
     )
-    FUNCTION = "generate"
-    OUTPUT_NODE = False
+    # Face 0 leaves Options/meta token limits alone. Face >= 1 wins.
+    _apply_face_max_tokens(
+        resolved_options, max_tokens, _provider_backend(resolved_provider)
+    )
+    resolved_options["seed"] = seed
 
-    @classmethod
-    def INPUT_TYPES(cls) -> dict:  # noqa: N802
-        return {
-            "required": {
-                "system_prompt": ("STRING", {"multiline": True, "default": ""}),
-                "prompt": ("STRING", {"multiline": True}),
-                "max_tokens": _MAX_TOKENS_INPUT,
-                "seed": (
-                    "INT",
-                    {
-                        "default": 0,
-                        "min": 0,
-                        "max": 0xffffffffffffffff,
-                        "control_after_generate": True,
-                    },
-                ),
-            },
-            "optional": {
-                "provider": ("LLM_PROVIDER",),
-                "options": ("LLM_OPTIONS",),
-                "meta": (
-                    "LLM_META",
-                    {
-                        "tooltip": (
-                            "Accepts provider + options from an upstream "
-                            "generation node. Explicit provider/options inputs "
-                            "override meta values."
-                        ),
-                    },
-                ),
-            },
-            "hidden": {
-                "prompt_graph": "PROMPT",
-                "unique_id": "UNIQUE_ID",
-                "extra_pnginfo": "EXTRA_PNGINFO",
-            },
-        }
+    adapter = get_adapter(resolved_provider["adapter"])
 
-    @classmethod
-    def IS_CHANGED(cls, **kwargs: object) -> float:  # noqa: N802
-        """Always-rerun fingerprint (deliberate).
+    # Check if downstream gen node exists (meta output is index 1)
+    skip_unload = has_downstream_gen_node(prompt_graph or {}, unique_id, 1)
+    unload_on_interrupt = unload_on_interrupt_enabled(extra_pnginfo, unique_id)
 
-        Returning float("NaN") makes ComfyUI treat every queue as changed so LLM
-        HTTP calls are not skipped by the cache. Do not replace with a stable
-        hash unless product wants cached generate skips. See CODEBASE.md.
-        """
-        return float("NaN")
+    image_urls = images_to_data_urls(images, image_max_side) if images else None
+    messages = _build_messages(system_prompt, prompt, image_urls)
+    text = adapter.generate(
+        resolved_provider,
+        messages,
+        resolved_options,
+        skip_unload,
+        unload_on_interrupt=unload_on_interrupt,
+    )
 
-    @classmethod
-    def VALIDATE_INPUTS(cls, **kwargs: object) -> bool:  # noqa: N802
-        return True
+    meta_out: dict = {
+        "provider": public_provider(resolved_provider),
+        "options": resolved_options,
+    }
+    return (text, meta_out)
 
-    def generate(
-        self,
-        system_prompt: str,
-        prompt: str,
-        max_tokens: int = 0,
-        seed: int = 0,
-        provider: dict | None = None,
-        options: dict | None = None,
-        meta: dict | None = None,
-        **kwargs: object,
-    ) -> tuple[str, dict]:
-        """Run LLM generation with provider/options from explicit inputs or meta."""
-        # Meta precedence: explicit inputs win over meta values
-        resolved_provider = provider or (meta.get("provider") if meta else None)
-        if resolved_provider is None:
-            raise ValueError(
-                "No provider configured. Connect a Provider node or a meta input."
-            )
-
-        resolved_options = dict(
-            options or (meta.get("options") if meta else None) or {}
-        )
-        # Face 0 leaves Options/meta token limits alone. Face >= 1 wins.
-        _apply_face_max_tokens(
-            resolved_options, max_tokens, _provider_backend(resolved_provider)
-        )
-        resolved_options["seed"] = seed
-
-        adapter = get_adapter(resolved_provider["adapter"])
-
-        # Hidden inputs come through kwargs (name collision with required 'prompt')
-        prompt_graph = kwargs.get("prompt_graph", {})
-        unique_id = kwargs.get("unique_id")
-
-        # Check if downstream gen node exists (meta output is index 1)
-        skip_unload = has_downstream_gen_node(prompt_graph, unique_id, 1)
-        unload_on_interrupt = unload_on_interrupt_enabled(
-            kwargs.get("extra_pnginfo"), unique_id
-        )
-
-        messages = _build_messages(system_prompt, prompt)
-        text = adapter.generate(
-            resolved_provider,
-            messages,
-            resolved_options,
-            skip_unload,
-            unload_on_interrupt=unload_on_interrupt,
-        )
-
-        meta_out: dict = {
-            "provider": public_provider(resolved_provider),
-            "options": resolved_options,
-        }
-        return (text, meta_out)
