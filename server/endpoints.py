@@ -21,6 +21,7 @@ if HAS_SERVER:
         _sync_resolve_textgen_models,
         sync_ensure_model_loaded,
         sync_resolve_connection_models,
+        sync_resolve_vision,
     )
 
     try:
@@ -149,6 +150,7 @@ if HAS_SERVER:
                     "catalog": False,
                     "auth_status": "auth: n/a",
                     "manage_vram": False,
+                    "vision": None,
                 },
             )
         url = data.get("url", "")
@@ -164,6 +166,7 @@ if HAS_SERVER:
                     "catalog": False,
                     "auth_status": "auth: n/a",
                     "manage_vram": False,
+                    "vision": None,
                 },
             )
 
@@ -171,11 +174,14 @@ if HAS_SERVER:
             resolve_connection_backends, url, host_mode,
         )
         catalog = effective in CATALOG_BACKENDS
-        models, _eff, loaded_model = await asyncio.to_thread(
-            sync_resolve_connection_models,
-            url,
-            effective,
-            catalog=catalog,
+        (models, _eff, loaded_model), vision = await asyncio.gather(
+            asyncio.to_thread(
+                sync_resolve_connection_models,
+                url,
+                effective,
+                catalog=catalog,
+            ),
+            asyncio.to_thread(sync_resolve_vision, url, effective),
         )
         if describe_auth_status is not None:
             auth_status = describe_auth_status(effective)
@@ -192,6 +198,7 @@ if HAS_SERVER:
                 "catalog": catalog,
                 "auth_status": auth_status,
                 "manage_vram": connection_manage_vram(face),
+                "vision": vision,
             },
         )
 

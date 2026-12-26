@@ -134,7 +134,7 @@ Configure a backend in one node. Outputs `LLM_PROVIDER` (same type as the legacy
 
 **Model pick does not load weights** (Vir Q6): changing the model dropdown never calls load. Weights load when Generate runs (and the face VRAM policy asks for it) or when Manage VRAM needs an explicit load. `POST /llm-bikeshed/models/ensure-loaded` remains available for those paths; it is not wired to model selection.
 
-**Refresh Models** calls `POST /llm-bikeshed/models/connection` with `{ "url", "host_mode" }` and updates the model widget plus read-only status lines (detected / effective backend, loaded model, auth hint, VRAM policy). The VRAM line follows the toggle (`manage on` / `manage off`) or says the toggle is hidden. No separate Lifecycle node is required for new graphs.
+**Refresh Models** calls `POST /llm-bikeshed/models/connection` with `{ "url", "host_mode" }` and updates the model widget plus read-only status lines (detected / effective backend, loaded model, vision, auth hint, VRAM policy). The vision line says whether the loaded model accepts images: `yes`, `no`, or `unknown` when the host does not report it (see [Images](#images-vision-models)). The VRAM line follows the toggle (`manage on` / `manage off`) or says the toggle is hidden. No separate Lifecycle node is required for new graphs.
 
 **Migration:** Replace **Provider** (+ optional **Lifecycle**) with **LLM Connection**, and **Basic** or an Options wall with **LLM Generate (Advanced)**. Wire Connection `provider` into Advanced `provider`.
 
@@ -157,6 +157,7 @@ The Generate node for new graphs. Outputs `text` (STRING) and `meta` (LLM_META).
 Connected images go into the user message ahead of the prompt, in slot order (`image_1` first), as base64 PNG `image_url` parts on `/v1/chat/completions`. A batch on one slot sends one image per frame. Transparency is flattened onto white. With no image connected the request is unchanged.
 
 - The model must accept images: llama.cpp `llama-server` with `--mmproj`, Textgen with a vision model (llama.cpp loader + mmproj, or ExLlamaV3), LM Studio with a vision model, or an OpenAI vision model.
+- **LLM Connection** shows a `vision:` status line for the model the host is serving. llama.cpp reports it from `GET /v1/models` (`architecture.input_modalities`), or `GET /props` (`modalities.vision`) on older builds. LM Studio reports it from `GET /api/v1/models` (`capabilities.vision` of the loaded model). Textgen and OpenAI do not report it, so the line says `unknown`. The line updates on Refresh Models, URL, or host mode changes, not after a generate loads a different model.
 - Describe each image's role in `system_prompt` or `prompt` (for example "Image 1 is the subject, image 2 is the style reference"). Images themselves are only sent in the user turn.
 - Images are not carried in `meta`. Each chained Generate needs its own images.
 - Images cost context. Lower `image_max_side`, or cap per-image tokens on the host (`llama-server --image-max-tokens`), when several large images overflow the context window.

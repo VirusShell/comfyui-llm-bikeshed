@@ -478,6 +478,108 @@ def sync_resolve_loaded_model(url: str, backend: str) -> str | None:
     return _fetch_loaded_model_from_oai_models(url, api_key=api_key)
 
 
+def _vision_from_architecture(item: dict) -> bool | None:
+    """``architecture.input_modalities`` (llama.cpp ``/v1/models`` and router)."""
+    arch = item.get("architecture")
+    if not isinstance(arch, dict):
+        return None
+    modalities = arch.get("input_modalities")
+    if not isinstance(modalities, list):
+        return None
+    return "image" in modalities
+
+
+def _vision_from_oai_models_body(data: dict) -> bool | None:
+    """Vision flag of the loaded (or sole) model in a ``/v1/models`` body."""
+    rows = data.get("data")
+    if not isinstance(rows, list):
+        return None
+    items = [r for r in rows if isinstance(r, dict)]
+    for item in items:
+        status = item.get("status")
+        if isinstance(status, dict) and status.get("value") == "loaded":
+            return _vision_from_architecture(item)
+    if len(items) == 1:
+        return _vision_from_architecture(items[0])
+    return None
+
+
+def _vision_from_llamacpp_props(data: dict) -> bool | None:
+    """``GET /props`` ``modalities.vision`` (llama.cpp without ``architecture``)."""
+    modalities = data.get("modalities")
+    if not isinstance(modalities, dict):
+        return None
+    vision = modalities.get("vision")
+    return vision if isinstance(vision, bool) else None
+
+
+def _vision_from_lm_studio_rest(body: dict) -> bool | None:
+    """``capabilities.vision`` of the first model with loaded instances."""
+    models = body.get("models")
+    if not isinstance(models, list):
+        return None
+    for item in models:
+        if not isinstance(item, dict):
+            continue
+        instances = item.get("loaded_instances")
+        if not isinstance(instances, list) or not instances:
+            continue
+        caps = item.get("capabilities")
+        if not isinstance(caps, dict):
+            return None
+        vision = caps.get("vision")
+        return vision if isinstance(vision, bool) else None
+    return None
+
+
+def _fetch_json(
+    url: str, path: str, api_key: str | None, where: str, timeout: int = 10
+) -> dict | None:
+    """GET ``{url}{path}`` and return a JSON object body, else ``None``."""
+    url = normalize_oai_base_url(url)
+    headers: dict[str, str] = {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        response = requests.get(
+            f"{url.rstrip('/')}{path}", headers=headers, timeout=timeout,
+        )
+        if not response.ok:
+            return None
+        data = response.json()
+        return data if isinstance(data, dict) else None
+    except requests.RequestException as e:
+        _log_transport_fail(where, url, e)
+        return None
+    except (TypeError, ValueError):
+        return None
+
+
+def sync_resolve_vision(url: str, backend: str) -> bool | None:
+    """Whether the model the host is serving accepts image input.
+
+    ``None`` means the host does not say: OpenAI cloud, Textgen, no model
+    loaded, or a host without capability metadata.
+    """
+    try:
+        from .config.auth import resolve_provider_auth
+    except ImportError:
+        from config.auth import resolve_provider_auth
+
+    if backend in ("openai", "text_gen_webui"):
+        return None
+    api_key, _ = resolve_provider_auth({"backend": backend})
+    if backend == "lm_studio":
+        body = _fetch_json(url, "/api/v1/models", api_key, "LM Studio vision")
+        return _vision_from_lm_studio_rest(body) if body else None
+    body = _fetch_json(url, "/v1/models", api_key, "OAI-compat vision")
+    vision = _vision_from_oai_models_body(body) if body else None
+    if vision is None:
+        props = _fetch_json(url, "/props", api_key, "llama.cpp props")
+        vision = _vision_from_llamacpp_props(props) if props else None
+    return vision
+
+
 def _is_placeholder_model_name(name: str) -> bool:
     s = (name or "").strip()
     return not s or s.startswith("(")

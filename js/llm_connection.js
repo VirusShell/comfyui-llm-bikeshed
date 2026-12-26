@@ -285,6 +285,25 @@ function loadedStatusLine(catalog, loadedModel, face) {
   return `loaded: ${loadedModel}`;
 }
 
+function visionStatusLine(face, vision) {
+  if (vision === true) {
+    return "vision: yes — loaded model accepts images";
+  }
+  if (vision === false) {
+    return "vision: no — loaded model is text only";
+  }
+  if (vision === undefined) {
+    return "vision: —";
+  }
+  if (face === "openai") {
+    return "vision: unknown (OpenAI does not report it)";
+  }
+  if (face === "text_gen_webui") {
+    return "vision: unknown (Textgen does not report it)";
+  }
+  return "vision: unknown (no model loaded, or host does not report it)";
+}
+
 async function fetchConnection(url, hostMode) {
   try {
     const response = await app.api.fetchApi(ENDPOINT, {
@@ -341,6 +360,13 @@ app.registerExtension({
       () => {},
       READ_ONLY_WIDGET_OPTIONS,
     );
+    const statusVision = node.addWidget(
+      "text",
+      "status_vision",
+      "vision: —",
+      () => {},
+      READ_ONLY_WIDGET_OPTIONS,
+    );
     const statusAuth = node.addWidget(
       "text",
       "status_auth",
@@ -355,13 +381,15 @@ app.registerExtension({
       () => {},
       READ_ONLY_WIDGET_OPTIONS,
     );
-    for (const w of [
+    const statusWidgets = [
       statusDetected,
       statusEffective,
       statusLoaded,
+      statusVision,
       statusAuth,
       statusVram,
-    ]) {
+    ];
+    for (const w of statusWidgets) {
       attachReadOnlyWidget(w);
     }
 
@@ -384,18 +412,13 @@ app.registerExtension({
         statusEffective.value = `using: ${formatBackendName(effective)} (auto)`;
       }
       statusLoaded.value = loadedStatusLine(catalog, data?.loaded_model, face);
+      statusVision.value = visionStatusLine(face, data?.vision);
       statusAuth.value = data?.auth_status || "auth: —";
       lastFace = face;
       lastCanManage = canManage;
       statusVram.value = vramPolicyLine(face, node, canManage);
 
-      for (const w of [
-        statusDetected,
-        statusEffective,
-        statusLoaded,
-        statusAuth,
-        statusVram,
-      ]) {
+      for (const w of statusWidgets) {
         attachReadOnlyWidget(w);
       }
 
@@ -448,6 +471,7 @@ app.registerExtension({
       statusDetected.value = "detected: …";
       statusEffective.value = "using: …";
       statusLoaded.value = "loaded: —";
+      statusVision.value = "vision: —";
       markNodeDirty(node);
     };
 

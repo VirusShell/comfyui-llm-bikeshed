@@ -173,6 +173,7 @@ Synchronous HTTP used from PromptServer via `asyncio.to_thread()`:
 
 - **OAI path:** detect backend, try `/v1/models`, Textgen internal list fallback, auth retry on 401/403.
 - **Textgen path:** prefer `GET /v1/internal/model/list`, then `/v1/models`; includes `loaded_model` from `/v1/internal/model/info`.
+- **Vision (`sync_resolve_vision`):** whether the served model accepts images. llama.cpp / generic read `architecture.input_modalities` of the loaded (or sole) `/v1/models` entry, then fall back to `GET /props` `modalities.vision`. LM Studio reads `capabilities.vision` of the loaded model in `GET /api/v1/models`. Textgen and OpenAI return `None` without probing.
 
 Connection-refused logging is debounced (WARNING once per 30s per URL).
 
@@ -182,7 +183,7 @@ Registered only when `aiohttp`, `PromptServer`, and relative imports succeed:
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/llm-bikeshed/models/connection` | POST | Model list + status for **LLM Connection** (`url` + `host_mode`), including `manage_vram` |
+| `/llm-bikeshed/models/connection` | POST | Model list + status for **LLM Connection** (`url` + `host_mode`), including `manage_vram` and `vision` (`true` / `false` / `null`) |
 | `/llm-bikeshed/models/oai-compat` | POST | Model list + backend label for legacy OAI Compatible node |
 | `/llm-bikeshed/models/textgen` | POST | Textgen-only model list (no fingerprinting; legacy Textgen provider) |
 | `/llm-bikeshed/detect` | POST | Backend detection for UI (legacy OAI Compatible label) |
@@ -201,7 +202,7 @@ ComfyUI extensions loaded via `WEB_DIRECTORY`. `llm_connection.js` and `model_dr
 Extension name `llm-bikeshed.llm-connection`. Hooks **`LLMConnection`** only:
 
 - Calls **`POST /llm-bikeshed/models/connection`** with `{ url, host_mode }` (debounced initial fetch ~600ms; URL / host_mode refetch ~500ms).
-- **Refresh Models** button; read-only status chrome (serialize:false text widgets + DOM lock) for detected/effective backend, loaded model, auth hint — same Q1 pattern as `model_dropdown.js`.
+- **Refresh Models** button; read-only status chrome (serialize:false text widgets + DOM lock) for detected/effective backend, loaded model, vision (`vision: yes` / `no` / `unknown` from the route's `vision` flag), auth hint — same Q1 pattern as `model_dropdown.js`.
 - **Model widget rules (Q2):** one Python name `model` (COMBO). Catalog backends (Textgen / LM Studio / OpenAI) keep COMBO; llama.cpp / generic switch the same widget to free-text and restore COMBO when mode flips back.
 - One **Manage VRAM** widget (`manage_model_memory`, label “Manage VRAM”). Shown when `manage_vram` is true (Textgen, LM Studio). Hidden for OpenAI, generic, and llama.cpp; the VRAM status line says why. `ttl` / `context_length` show only for LM Studio while the toggle is ON. **No model-pick preload** (Vir Q6): changing `model` never loads weights; load only on generate when Manage VRAM is ON.
 
