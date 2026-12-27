@@ -11,19 +11,30 @@ except ImportError:
     from config.auth import public_provider
     from graph.introspection import has_downstream_gen_node
 
-from .images import images_to_data_urls
+from .images import labeled_image_urls
+
+IMAGE_LABELS_INLINE = "inline"
+IMAGE_LABELS_SUMMARY = "summary"
+IMAGE_LABELS_OFF = "off"
 
 
 def _build_messages(
-    system_prompt: str, prompt: str, image_urls: list[str] | None = None
+    system_prompt: str,
+    prompt: str,
+    images: list[tuple[str, str]] | None = None,
+    image_labels: str = IMAGE_LABELS_INLINE,
 ) -> list[dict]:
     """Build message list for LLM chat completion.
 
     Args:
         system_prompt: System prompt text. Omitted from messages if empty.
         prompt: User prompt text. Always included.
-        image_urls: Image data URLs for the user turn, in reference order.
+        images: ``(label, data URL)`` pairs for the user turn, in send order.
             Without images the user content stays a plain string.
+        image_labels: ``inline`` puts the label as a text part before each
+            image. ``summary`` sends one line naming the images in order
+            before the prompt, for hosts that move every image ahead of all
+            text. ``off`` sends the images unlabeled.
 
     Returns:
         List of message dicts with 'role' and 'content' keys.
@@ -31,10 +42,17 @@ def _build_messages(
     messages: list[dict] = []
     if system_prompt:
         messages.append({"role": "system", "content": str(system_prompt)})
-    if image_urls:
-        content: list[dict] = [
-            {"type": "image_url", "image_url": {"url": url}} for url in image_urls
-        ]
+    if images:
+        content: list[dict] = []
+        for label, url in images:
+            if image_labels == IMAGE_LABELS_INLINE:
+                content.append({"type": "text", "text": label})
+            content.append({"type": "image_url", "image_url": {"url": url}})
+        if image_labels == IMAGE_LABELS_SUMMARY:
+            names = "; ".join(label for label, _url in images)
+            content.append(
+                {"type": "text", "text": f"Attached images, in order: {names}."},
+            )
         content.append({"type": "text", "text": str(prompt)})
         messages.append({"role": "user", "content": content})
     else:
@@ -243,16 +261,18 @@ def generate_advanced(
     provider: dict | None = None,
     options: dict | None = None,
     meta: dict | None = None,
-    images: list | None = None,
+    images: list[tuple[int, object]] | None = None,
     image_max_side: int = 0,
+    label_images: bool = True,
     prompt_graph: dict | None = None,
     unique_id: object = None,
     extra_pnginfo: object = None,
 ) -> tuple[str, dict]:
     """Run **LLM Generate (Advanced)**: provider/options from inputs or meta.
 
-    ``images`` are IMAGE batches in reference order; they go into the user
-    turn only and never into ``meta``. The V3 node class in
+    ``images`` are ``(slot number, IMAGE batch)`` pairs in slot order; they go
+    into the user turn only and never into ``meta``. ``label_images`` names
+    each one after its slot (``<image3>``). The V3 node class in
     ``nodes/generate_advanced.py`` is a thin wrapper around this function.
     """
     # Meta precedence: explicit inputs win over meta values
@@ -277,8 +297,16 @@ def generate_advanced(
     skip_unload = has_downstream_gen_node(prompt_graph or {}, unique_id, 1)
     unload_on_interrupt = unload_on_interrupt_enabled(extra_pnginfo, unique_id)
 
-    image_urls = images_to_data_urls(images, image_max_side) if images else None
-    messages = _build_messages(system_prompt, prompt, image_urls)
+    labeled = labeled_image_urls(images, image_max_side) if images else None
+    if not label_images or not labeled or len(labeled) < 2:
+        # A lone image is "the image"; numbering it only invites stray labels.
+        image_labels = IMAGE_LABELS_OFF
+    elif _provider_backend(resolved_provider) == "text_gen_webui":
+        # Textgen moves every image ahead of all text, so inline labels detach.
+        image_labels = IMAGE_LABELS_SUMMARY
+    else:
+        image_labels = IMAGE_LABELS_INLINE
+    messages = _build_messages(system_prompt, prompt, labeled, image_labels)
     text = adapter.generate(
         resolved_provider,
         messages,

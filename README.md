@@ -148,6 +148,7 @@ The Generate node for new graphs. Outputs `text` (STRING) and `meta` (LLM_META).
 | `max_tokens` | Output cap only (not prompt + completion). Sits **above** `seed`. Default 1024. Min 0, max 128000. |
 | `seed` | Always sent, including `0`. |
 | `image_max_side` | Longest side in pixels for connected images before sending (default 1024). Smaller images are not enlarged. `0` sends native size. |
+| `label_images` | Default on. With two or more images, puts an `<imageN>` tag before each one, N being its slot. See [Images](#images-vision-models). |
 | `provider` | Optional socket. Connect **LLM Connection** here. |
 | `options` / `meta` | Optional. Not part of the intended path. `meta` carries provider + options from an upstream Generate for chaining. An explicit `provider` or `options` wins over `meta`. |
 | `image_1` … `image_10` | Optional IMAGE sockets. A new slot appears when you fill the last one. See [Images](#images-vision-models). |
@@ -156,9 +157,16 @@ The Generate node for new graphs. Outputs `text` (STRING) and `meta` (LLM_META).
 
 Connected images go into the user message ahead of the prompt, in slot order (`image_1` first), as base64 PNG `image_url` parts on `/v1/chat/completions`. A batch on one slot sends one image per frame. Transparency is flattened onto white. With no image connected the request is unchanged.
 
+With `label_images` on (the default) and two or more images, each image is preceded by an `<imageN>` tag named after its slot (the Qwen-Image convention), so a prompt can point at an image directly. A single image is sent unlabeled; refer to it as "the image".
+
+- `image_3` is always `<image3>`, even when `image_2` is empty. A batch on one slot is `<image3> frame 1`, `<image3> frame 2`, and so on.
+- Refer to images by those tags in `system_prompt` or `prompt` ("`<image1>` is the subject, `<image3>` is the style reference").
+- Textgen moves every image ahead of all text, so a tag next to each image would not stay next to it. For Textgen the node sends one line before the prompt instead: `Attached images, in order: <image1>; <image3>.`
+- Turn `label_images` off to send bare images. The Qwen-Image Prompt Enhancer was trained on bare images and numbers `<image1>`, `<image2>` by position, which matches the tags as long as the slots are consecutive.
+
 - The model must accept images: llama.cpp `llama-server` with `--mmproj`, Textgen with a vision model (llama.cpp loader + mmproj, or ExLlamaV3), LM Studio with a vision model, or an OpenAI vision model.
 - **LLM Connection** shows a `vision:` status line for the model the host is serving. llama.cpp reports it from `GET /v1/models` (`architecture.input_modalities`), or `GET /props` (`modalities.vision`) on older builds. LM Studio reports it from `GET /api/v1/models` (`capabilities.vision` of the loaded model). Textgen and OpenAI do not report it, so the line says `unknown`. The line updates on Refresh Models, URL, or host mode changes, not after a generate loads a different model.
-- Describe each image's role in `system_prompt` or `prompt` (for example "Image 1 is the subject, image 2 is the style reference"). Images themselves are only sent in the user turn.
+- Describe each image's role in `system_prompt` or `prompt` (for example "`<image1>` is the subject, `<image2>` is the style reference"). Images themselves are only sent in the user turn.
 - Images are not carried in `meta`. Each chained Generate needs its own images.
 - Images cost context. Lower `image_max_side`, or cap per-image tokens on the host (`llama-server --image-max-tokens`), when several large images overflow the context window.
 - Not verified on every host: Textgen loads triggered by **Manage VRAM** send only the model name, so attach the mmproj in Textgen's own settings. LM Studio has an open bug rejecting some base64 data URLs ([lmstudio-bug-tracker#1752](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1752)); this pack sends PNG.

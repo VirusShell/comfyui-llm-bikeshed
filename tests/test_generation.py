@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nodes.generation import LLMGenerate, _build_messages, generate_advanced
-from nodes.images import images_to_data_urls, ordered_images
+from nodes.images import images_to_data_urls, labeled_image_urls, ordered_images
 
 # ---------------------------------------------------------------------------
 # _build_messages
@@ -455,17 +455,36 @@ class TestBuildMessagesWithImages:
         msgs = _build_messages("sys", "Hello", [])
         assert msgs[-1] == {"role": "user", "content": "Hello"}
 
-    def test_images_precede_text_in_order(self) -> None:
-        msgs = _build_messages("sys", "Use <image1>", ["data:a", "data:b"])
+    IMAGES = [("<image1>", "data:a"), ("<image3>", "data:c")]
+
+    def test_inline_labels_precede_each_image(self) -> None:
+        msgs = _build_messages("sys", "Compare them", self.IMAGES)
         assert msgs[0] == {"role": "system", "content": "sys"}
-        content = msgs[1]["content"]
-        assert [part["type"] for part in content] == ["image_url", "image_url", "text"]
-        assert content[0]["image_url"]["url"] == "data:a"
-        assert content[1]["image_url"]["url"] == "data:b"
-        assert content[2]["text"] == "Use <image1>"
+        assert msgs[1]["content"] == [
+            {"type": "text", "text": "<image1>"},
+            {"type": "image_url", "image_url": {"url": "data:a"}},
+            {"type": "text", "text": "<image3>"},
+            {"type": "image_url", "image_url": {"url": "data:c"}},
+            {"type": "text", "text": "Compare them"},
+        ]
+
+    def test_summary_names_images_in_one_line(self) -> None:
+        msgs = _build_messages("", "Describe", self.IMAGES, image_labels="summary")
+        assert msgs[0]["content"] == [
+            {"type": "image_url", "image_url": {"url": "data:a"}},
+            {"type": "image_url", "image_url": {"url": "data:c"}},
+            {"type": "text", "text": "Attached images, in order: <image1>; <image3>."},
+            {"type": "text", "text": "Describe"},
+        ]
+
+    def test_off_sends_images_unlabeled(self) -> None:
+        msgs = _build_messages("", "Use <image1>", self.IMAGES, image_labels="off")
+        assert [p["type"] for p in msgs[0]["content"]] == [
+            "image_url", "image_url", "text",
+        ]
 
     def test_system_message_stays_text_only(self) -> None:
-        msgs = _build_messages("sys", "Hello", ["data:a"])
+        msgs = _build_messages("sys", "Hello", [("<image1>", "data:a")])
         assert msgs[0]["content"] == "sys"
 
 
@@ -478,7 +497,7 @@ class TestOrderedImages:
 
     def test_slot_order_not_dict_order(self) -> None:
         images = {"image_3": "c", "image_1": "a", "image_2": None, "image_10": "j"}
-        assert ordered_images(images) == ["a", "c", "j"]
+        assert ordered_images(images) == [(1, "a"), (3, "c"), (10, "j")]
 
 
 class TestImagesToDataUrls:
@@ -530,44 +549,70 @@ class TestImagesToDataUrls:
         (url,) = images_to_data_urls([image])
         assert self._decode(url).size == (6, 4)
 
+    def test_labels_follow_slot_numbers_and_frames(self) -> None:
+        single = self.np.zeros((1, 4, 4, 3), dtype=self.np.float32)
+        batch = self.np.zeros((2, 4, 4, 3), dtype=self.np.float32)
+        labeled = labeled_image_urls([(1, single), (3, batch)])
+        assert [label for label, _url in labeled] == [
+            "<image1>", "<image3> frame 1", "<image3> frame 2",
+        ]
+        assert all(url.startswith("data:image/png;base64,") for _l, url in labeled)
+
 
 class TestGenerateAdvancedImages:
     """Images reach the adapter as content parts and never enter meta."""
 
-    def test_images_sent_and_meta_clean(self) -> None:
+    SLOTS = [(1, "tensor_a"), (3, "tensor_c")]
+    LABELED = [("<image1>", "data:a"), ("<image3>", "data:c")]
+
+    def _run(self, backend: str, **kwargs: object) -> tuple[list[dict], dict]:
         mock_adapter = MagicMock()
         mock_adapter.generate.return_value = "text"
-        provider = {
-            "adapter": "oai_compat",
-            "url": "http://host",
-            "backend": "llamacpp",
-        }
+        provider = {"adapter": "oai_compat", "url": "http://host", "backend": backend}
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False), \
              patch(
-                 "nodes.generation.images_to_data_urls",
-                 return_value=["data:a", "data:b"],
+                 "nodes.generation.labeled_image_urls", return_value=self.LABELED,
              ) as encode:
             _, meta_out = generate_advanced(
-                system_prompt="Image 1 is the subject.",
+                system_prompt="<image1> is the subject.",
                 prompt="Describe",
                 provider=provider,
-                images=["tensor_a", "tensor_b"],
+                images=self.SLOTS,
                 image_max_side=512,
+                **kwargs,
             )
-        encode.assert_called_once_with(["tensor_a", "tensor_b"], 512)
-        messages = mock_adapter.generate.call_args[0][1]
-        parts = messages[-1]["content"]
-        assert [p["type"] for p in parts] == ["image_url", "image_url", "text"]
+        encode.assert_called_once_with(self.SLOTS, 512)
+        return mock_adapter.generate.call_args[0][1][-1]["content"], meta_out
+
+    def test_inline_labels_by_default_and_meta_clean(self) -> None:
+        parts, meta_out = self._run("llamacpp")
+        assert [p.get("text") for p in parts if p["type"] == "text"] == [
+            "<image1>", "<image3>", "Describe",
+        ]
         assert "data:a" not in repr(meta_out)
         assert set(meta_out) == {"provider", "options"}
+
+    def test_textgen_gets_summary_line(self) -> None:
+        parts, _meta = self._run("text_gen_webui")
+        assert [p["type"] for p in parts] == ["image_url", "image_url", "text", "text"]
+        assert parts[2]["text"] == "Attached images, in order: <image1>; <image3>."
+
+    def test_label_images_off_sends_bare_images(self) -> None:
+        parts, _meta = self._run("llamacpp", label_images=False)
+        assert [p["type"] for p in parts] == ["image_url", "image_url", "text"]
+
+    def test_single_image_is_unlabeled(self) -> None:
+        self.LABELED = [("<image3>", "data:c")]
+        parts, _meta = self._run("llamacpp")
+        assert [p["type"] for p in parts] == ["image_url", "text"]
 
     def test_no_images_skips_encoding(self) -> None:
         mock_adapter = MagicMock()
         mock_adapter.generate.return_value = "text"
         with patch("nodes.generation.get_adapter", return_value=mock_adapter), \
              patch("nodes.generation.has_downstream_gen_node", return_value=False), \
-             patch("nodes.generation.images_to_data_urls") as encode:
+             patch("nodes.generation.labeled_image_urls") as encode:
             generate_advanced(
                 system_prompt="",
                 prompt="Hello",

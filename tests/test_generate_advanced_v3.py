@@ -21,7 +21,8 @@ from nodes.images import IMAGE_SLOT_NAMES  # noqa: E402
 def test_face_widgets_keep_v1_order() -> None:
     required = LLMGenerateAdvanced.INPUT_TYPES()["required"]
     assert list(required)[:4] == ["system_prompt", "prompt", "max_tokens", "seed"]
-    assert list(required)[4] == "image_max_side"
+    assert list(required)[4:6] == ["image_max_side", "label_images"]
+    assert required["label_images"][1]["default"] is True
     assert required["max_tokens"][1]["min"] == 0
     assert "temperature" not in required
     assert "unload_on_interrupt" not in required
@@ -54,4 +55,5 @@ def test_execute_forwards_images_in_slot_order() -> None:
             images={"image_2": "b", "image_1": "a"},
         )
     assert out.args == ("t", {"m": 1})
-    assert run.call_args.kwargs["images"] == ["a", "b"]
+    assert run.call_args.kwargs["images"] == [(1, "a"), (2, "b")]
+    assert run.call_args.kwargs["label_images"] is True

@@ -12,11 +12,36 @@ IMAGE_SLOT_NAMES: tuple[str, ...] = tuple(f"image_{i}" for i in range(1, 11))
 IMAGE_MAX_SIDE_DEFAULT = 1024
 
 
-def ordered_images(images: dict | None) -> list:
-    """Connected autogrow image values in slot order, skipping empty slots."""
+def ordered_images(images: dict | None) -> list[tuple[int, object]]:
+    """``(slot number, value)`` for connected autogrow slots, in slot order."""
     if not images:
         return []
-    return [images[name] for name in IMAGE_SLOT_NAMES if images.get(name) is not None]
+    return [
+        (number, images[name])
+        for number, name in enumerate(IMAGE_SLOT_NAMES, start=1)
+        if images.get(name) is not None
+    ]
+
+
+def labeled_image_urls(
+    slots: list[tuple[int, object]], max_side: int = 0
+) -> list[tuple[str, str]]:
+    """``(label, data URL)`` per frame, labels named after the slot.
+
+    ``image_3`` is ``<image3>`` even when earlier slots are empty, so prompts
+    can name the socket they see. A batch adds `` frame N`` per frame.
+    """
+    out: list[tuple[str, str]] = []
+    for number, batch in slots:
+        urls = images_to_data_urls([batch], max_side)
+        if len(urls) == 1:
+            out.append((f"<image{number}>", urls[0]))
+        else:
+            out.extend(
+                (f"<image{number}> frame {frame}", url)
+                for frame, url in enumerate(urls, start=1)
+            )
+    return out
 
 
 def images_to_data_urls(images: list, max_side: int = 0) -> list[str]:

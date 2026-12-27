@@ -69,6 +69,16 @@ class LLMGenerateAdvanced(io.ComfyNode):
                         "0 sends native size."
                     ),
                 ),
+                io.Boolean.Input(
+                    "label_images",
+                    default=True,
+                    tooltip=(
+                        "With two or more images, put an <imageN> tag before "
+                        "each one, N being its slot (image_3 is <image3>), so "
+                        "prompts can name images directly. A single image is "
+                        "sent unlabeled. Turn off to send bare images."
+                    ),
+                ),
                 _LLMProvider.Input("provider", optional=True),
                 _LLMOptions.Input("options", optional=True),
                 _LLMMeta.Input(
@@ -87,8 +97,8 @@ class LLMGenerateAdvanced(io.ComfyNode):
                     tooltip=(
                         "Images for a vision model, sent in slot order "
                         "(image_1 first) ahead of the prompt. A batch sends "
-                        "one image per frame. Describe each image's role in "
-                        "the system or user prompt."
+                        "one image per frame. Refer to them as <image1>, "
+                        "<image2>, ... in the system or user prompt."
                     ),
                 ),
             ],
@@ -128,6 +138,7 @@ class LLMGenerateAdvanced(io.ComfyNode):
         max_tokens: int = 0,
         seed: int = 0,
         image_max_side: int = 0,
+        label_images: bool = True,
         provider: dict | None = None,
         options: dict | None = None,
         meta: dict | None = None,
@@ -143,6 +154,7 @@ class LLMGenerateAdvanced(io.ComfyNode):
             meta=meta,
             images=ordered_images(images),
             image_max_side=image_max_side,
+            label_images=label_images,
             prompt_graph=cls.hidden.prompt,
             unique_id=cls.hidden.unique_id,
             extra_pnginfo=cls.hidden.extra_pnginfo,
